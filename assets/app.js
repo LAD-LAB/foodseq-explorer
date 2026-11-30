@@ -297,7 +297,10 @@
           </form>
           <p class="try" id="homeTry"></p>
         </div>
-        <a class="hero-map" id="heroMap" href="#/explorer" aria-label="World map of where food records come from: open the Food Explorer"></a>
+        <div class="hero-mapwrap">
+          <a class="hero-map" id="heroMap" href="#/explorer" aria-label="World map of countries with a documented food record: open the Food Explorer"></a>
+          <p class="mapnote"><span class="badge preview">Preview</span> Shows where studies were done. Records reported worldwide, at sea or with no country aren&rsquo;t mapped.</p>
+        </div>
       </section>
       <section class="paths" aria-label="Where to go next">
         <a href="#/explorer"><i class="pi" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c3 3.2 3 13.8 0 17M12 3.5c-3 3.2-3 13.8 0 17"/></svg></i><span><b>Explore the map</b><span>What has been reported where</span></span></a>
@@ -379,15 +382,14 @@
         if (e) e.k++; else byName.set(r.s, { s: r.s, c: r.c || '', k: 1 });
       }
       names = [...byName.values()].map(n => Object.assign(n, { t: (n.s + ' | ' + n.c).toLowerCase() }));
-      // The start-page map: the same country shading as the Explorer map, drawn once the records have arrived.
-      const per = {};
-      for (const r of data.records) for (const c of (r.cc || [])) per[c] = (per[c] || 0) + 1;
-      const top = Math.max(1, ...Object.values(per));
+      // The start-page map: every country with a record is shaded the same (shading by record count would mostly
+      // show where research has been concentrated), drawn once the records have arrived.
+      const has = new Set(data.records.flatMap(r => r.cc || []));
       loadWorld().then(W => {
         const hm = $('#heroMap');
         if (!hm || !hm.isConnected) return;
         hm.innerHTML = `<svg viewBox="0 0 ${W.w} ${W.h}" role="img" aria-hidden="true"><path class="land" d="${W.base}"></path>${
-          Object.entries(W.countries).map(([c, v]) => per[c] ? `<path class="ctry has" style="fill-opacity:${(0.2 + 0.78 * Math.sqrt(per[c] / top)).toFixed(2)}" d="${v.d}"></path>` : '').join('')}</svg>`;
+          Object.entries(W.countries).map(([c, v]) => has.has(c) ? `<path class="ctry has" d="${v.d}"></path>` : '').join('')}</svg>`;
       }).catch(() => { /* the map is decoration; the page works without it */ });
       const nums = [data.meta.total_records, data.meta.unique_species, Object.keys(SRC).length];
       $$('#homeNums dd').forEach((el, i) => { el.textContent = fmt(nums[i]); });
@@ -909,21 +911,24 @@
         <summary>How to read these records</summary>
         <ul>
           <li>A record says that a published source reported a food as eaten in a place. It is not a nutrition or food-safety guide.</li>
-          <li>The map shows where studies have been done, not where more foods are eaten. A country with few records is understudied, not empty, and a food missing from a place may simply not have been recorded.</li>
+          <li>The map shows where studies have been done, not where foods are eaten most. Every country with a record is shaded the same; point at it to see how many records and sources it has. An unshaded country is understudied, not empty, and a food missing from a place may simply not have been recorded.</li>
+          <li>Many records name no country: they are reported worldwide, at sea or for a wider region. The map cannot show them, so a note under it counts them.</li>
           <li>Some records come from books published between 1889 and 1936 and from museum specimen labels. For a specimen the place is where it was collected, and for the old books it can be the plant's range.</li>
           <li>"Reference sequence" is for DNA researchers: whether the FoodSeq database holds a DNA sequence for that species.</li>
         </ul>
       </details>
       <div class="where">
         <div class="where-map">
-          <svg id="whereMap" viewBox="0 0 ${WORLD.w} ${WORLD.h}" role="group" aria-label="World map shaded by the number of records per country, which shows where studies were done. Select a country to filter.">
+          <svg id="whereMap" viewBox="0 0 ${WORLD.w} ${WORLD.h}" role="group" aria-label="World map of countries with a documented record, which shows where studies were done. Select a country to filter.">
             <path class="land" d="${WORLD.base}"></path>
             ${Object.entries(WORLD.countries).map(([c, v]) => `<path class="ctry" data-iso="${c}" data-name="${esc(v.n)}" d="${v.d}"><title>${esc(v.n)}</title></path>`).join('')}
           </svg>
           <div class="where-foot">
-            <div class="where-legend"><span>1</span><i></i><span id="whereMax"></span><span>records per country (where studies were done)</span></div>
+            <div class="where-legend"><i aria-hidden="true"></i><span>Countries with a documented record</span></div>
             <div class="small muted" id="whereRead" aria-live="polite">Select a country or region</div>
           </div>
+          <p class="mapalso" id="whereAlso" aria-live="polite" hidden></p>
+          <p class="mapnote"><span class="badge preview">Preview</span> Shows where studies were done. Records reported worldwide, at sea or with no country aren&rsquo;t mapped.</p>
         </div>
         <div class="where-list" id="whereList"></div>
       </div>
@@ -1017,7 +1022,8 @@
     // matches whole words only, so "Niger" no longer catches "Nigeria" and
     // "Guinea" no longer catches "Guinea-Bissau". `targetG` is already normStr()'d.
     // Normalised copies of the searchable fields, computed once per record.
-    const nz = r => r._n || (r._n = { s: normStr(r.s), c: normStr(r.c), e: normStr(r.e), g: normStr(r.g),
+    // `rc` marks a place corrected after checking: its stored location text (g) differs, so it is not searched.
+    const nz = r => r._n || (r._n = { s: normStr(r.s), c: normStr(r.c), e: normStr(r.e), g: r.rc ? '' : normStr(r.g),
       macro: normStr(r.macro), country: normStr(r.country), a: normStr(r.a), p: normStr(r.p) });
     const recMacros = r => r._mac || (r._mac = new Set([...(r.cc || []).map(c => (COUNTRIES[c] || [])[1]).filter(Boolean), ...(r.cc ? [] : [r.macro])]));
     const geoPredicate = value => {                    // null when no region filter is set
@@ -1042,7 +1048,8 @@
     const compute = () => {
       const q = normStr(st.q), gp = geoPredicate(st.g);
       const regs = regionPreds;
-      const rows = [], cnt = { k: {}, m: {}, cor: 0, rf: {}, g: {}, gBase: 0 };
+      // gs: sources per country; off: records with no country, by scope (the map cannot show them)
+      const rows = [], cnt = { k: {}, m: {}, cor: 0, rf: {}, g: {}, gBase: 0, gs: {}, off: {} };
       const bump = (o, key) => { o[key] = (o[key] || 0) + 1; };
       for (const r of ALL_RECS) {
         const rk = refKind(r);
@@ -1057,7 +1064,12 @@
         if (all || failed === 'm') bump(cnt.m, r.m);
         if ((all || failed === 'cor') && r.cor) cnt.cor++;
         if (all || failed === 'rf') bump(cnt.rf, rk);
-        if (all || failed === 'g') { cnt.gBase++; for (const [t, pr] of regs) if (pr(r)) bump(cnt.g, t); }
+        if (all || failed === 'g') {
+          cnt.gBase++;
+          for (const [t, pr] of regs) if (pr(r)) bump(cnt.g, t);
+          if (r.cc) for (const c of r.cc) (cnt.gs[c] || (cnt.gs[c] = new Set())).add(r.p);
+          else bump(cnt.off, r.sc === 'g' || r.sc === 'm' ? r.sc : 'other');
+        }
       }
       return { rows, cnt };
     };
@@ -1233,7 +1245,7 @@
             <dt>DNA region used to detect it:</dt><dd><span class="badge">${esc(r.m || 'General')}</span><div class="small muted" style="margin-top:4px">The region usually used for this kind of food (plants trnL g/h, vertebrate animals 12SV5, invertebrates COI, fungi ITS2, algae rbcL). It comes from the food category and does not mean a sequence exists.</div></dd>
             <dt>Reference sequences:</dt><dd>${refModal(r)}</dd>
             <dt>Accession cited by the source:</dt><dd>${accHtml}</dd>
-            <dt>Location text as stored:</dt><dd class="small">${esc(r.g || 'None')}<div class="muted" style="margin-top:2px">The Place above is standardised from this text (and, for some papers, corrected after checking the paper).</div></dd>
+            <dt>Location text as stored:</dt><dd class="small">${esc(r.g || 'None')}<div class="muted" style="margin-top:2px">${r.rc ? 'The Place above was corrected after checking the source, so it differs from this stored text.' : 'The Place above is standardised from this text.'}</div></dd>
             <dt>Tools:</dt><dd class="small"><a href="#/identify">Identify a sequence</a>${refHas(r) ? ` · <a href="${turl(r.rn)}">Taxon page and FASTA</a>` : ''} · <a href="#/search?q=${enc(r.s)}">Search the reference database for <i>${esc(r.s)}</i></a></dd>
           </dl>
         </details>
@@ -1404,7 +1416,7 @@
     $('#ecor').addEventListener('change', e => { st.cor = e.target.value; st.p = 0; draw(); });
     $('#er').addEventListener('change', e => { st.rf = e.target.value; st.p = 0; draw(); });
 
-    // ---- Where the records are from: a country map (shaded by record count) and a ranked list ---------
+    // ---- Where the records are from: a country map (which countries have a record) and a ranked list ---------
     const whereMap = $('#whereMap'), whereList = $('#whereList'), whereRead = $('#whereRead');
     const ctry = new Map();
     $$('#whereMap .ctry').forEach(p => ctry.set(p.dataset.iso, p));
@@ -1436,22 +1448,25 @@
     const wrow = (value, label, n, max, cls) => `<button type="button" class="wrow ${cls || ''} ${st.g === value ? 'on' : ''}" data-v="${esc(value)}">
         <span class="wl">${esc(label)}</span><span class="wb"><i style="width:${max ? Math.max(2, Math.round(100 * n / max)) : 0}%"></i></span><span class="wn">${fmt(n)}</span></button>`;
     const updateWhere = (cnt, rows) => {
-      let max = 0;
-      ctry.forEach((p, c) => { max = Math.max(max, cnt.g['iso:' + c] || 0); });
       const selMacro = macroOfSel(), narrowed = st.g.startsWith('iso:') || st.g.startsWith('macro:');
       ctry.forEach((p, c) => {
         const n = cnt.g['iso:' + c] || 0, info = COUNTRIES[c], isSel = st.g === 'iso:' + c;
         p.classList.toggle('has', n > 0);
         p.classList.toggle('sel', isSel);
         p.classList.toggle('dim', narrowed && !isSel && !(st.g.startsWith('macro:') && info && info[1] === selMacro));
-        p.style.fillOpacity = n > 0 ? (0.2 + 0.78 * Math.sqrt(n / max)).toFixed(2) : '';
-        const label = `${p.dataset.name}: ${n ? fmt(n) + ' records' : 'no records here'}`;
+        const ns = cnt.gs[c] ? cnt.gs[c].size : 0;
+        const label = `${p.dataset.name}: ${n ? `${fmt(n)} record${n === 1 ? '' : 's'} from ${fmt(ns)} source${ns === 1 ? '' : 's'}` : 'no records here'}`;
         p.setAttribute('aria-label', label);
         p.querySelector('title').textContent = label;
         if (n > 0 || isSel) { p.setAttribute('tabindex', '0'); p.setAttribute('role', 'button'); p.setAttribute('aria-pressed', String(isSel)); }
         else { p.removeAttribute('tabindex'); p.removeAttribute('role'); p.removeAttribute('aria-pressed'); }
       });
-      $('#whereMax').textContent = fmt(max);
+      // What the map leaves out, counted over the current search and filters (for any place).
+      const off = [['g', 'worldwide (no specific place)'], ['m', 'at sea (marine and fisheries)'], ['other', 'with only a wider region or no stated place']]
+        .filter(([k]) => cnt.off[k]).map(([k, t]) => `<b>${fmt(cnt.off[k])}</b> ${t}`);
+      const also = $('#whereAlso'), anyMapped = Object.keys(cnt.gs).length > 0;
+      also.hidden = !off.length;
+      also.innerHTML = off.length ? `${anyMapped ? 'Also reported, but not on the map' : 'Nothing to shade, because these records name no country'}: ${off.join(' &middot; ')}.` : '';
       whereSummary = st.g ? `${regionLabel(st.g)}: ${fmt(rows.length)} record${rows.length === 1 ? '' : 's'}` : 'Select a country or region';
       whereRead.textContent = whereSummary;
 
@@ -1472,7 +1487,7 @@
         ${cl.length > shown.length ? `<div class="small muted wmore">${cl.length - shown.length} more on the map</div>` : ''}`
         : `${wrow('', 'All regions', cnt.gBase, 0, 'all')}
         ${mac.map(m => wrow(m[0], m[1], m[2], mac[0][2])).join('')}`;
-      whereList.innerHTML = `${top}
+      whereList.innerHTML = `<div class="wlhead">Number of records (shows where studies were done)</div>${top}
         <div class="wchips">${chip('scope:g', 'Global / cosmopolitan')}${chip('scope:m', 'Marine and fisheries')}</div>`;
     };
     whereList.addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (b) selectRegion(b.dataset.v); });
@@ -1503,9 +1518,9 @@
 
     $('#edlFiltered').addEventListener('click', () => {
       const q = s => '"' + String(s || '').replace(/"/g, '""') + '"';
-      const head = ['scientific_name', 'common_name', 'category', 'edible_part', 'geographic_location', 'target_marker', 'accession', 'regions', 'paper_id', 'license', 'reference_match', 'multi_source_corroborated'];
+      const head = ['scientific_name', 'common_name', 'category', 'edible_part', 'geographic_location', 'target_marker', 'accession', 'regions', 'paper_id', 'license', 'reference_match', 'multi_source_corroborated', 'place_corrected'];
       const lines = filterRecords().map(r => [
-        q(r.s), q(r.c), q(r.k), q(r.e), q(r.g), q(r.m), q(r.a), q((r.cc || []).join('; ')), q(r.p), q(r.l), q(refHas(r) ? 'in release ' + D.meta.version : (r.rm === 'g' ? 'genus only' : 'none')), r.cor
+        q(r.s), q(r.c), q(r.k), q(r.e), q(r.g), q(r.m), q(r.a), q((r.cc || []).join('; ')), q(r.p), q(r.l), q(refHas(r) ? 'in release ' + D.meta.version : (r.rm === 'g' ? 'genus only' : 'none')), r.cor, r.rc ? 1 : 0
       ].join(','));
       download(`foodseq_global_foods_filtered_${new Date().toISOString().slice(0, 10)}.csv`, head.join(',') + '\n' + lines.join('\n') + '\n', 'text/csv');
     });
@@ -2063,7 +2078,7 @@ qiime tools import \\
     <div><h3>Database</h3><ul>
       <li><a href="#/browse">Taxonomy browser</a></li><li><a href="#/foods">Food list</a></li><li><a href="#/identify">Identify sequence</a></li><li><a href="#/downloads">Downloads</a></li></ul></div>
     <div><h3>Reference</h3><ul>
-      <li><a href="#/about">Methods and limitations</a></li><li><a href="${doiUrl(citeDoi)}" rel="noopener">Zenodo record</a></li><li><a href="${esc(META.github)}" rel="noopener">Pipeline on GitHub</a></li></ul></div>
+      <li><a href="#/about">Methods and limitations</a></li><li><a href="https://lad-lab.github.io/" rel="noopener" target="_blank">FoodSeq Handbook</a></li><li><a href="${doiUrl(citeDoi)}" rel="noopener">Zenodo record</a></li><li><a href="${esc(META.github)}" rel="noopener">Pipeline on GitHub</a></li></ul></div>
   </div>`;
   route();
 })();

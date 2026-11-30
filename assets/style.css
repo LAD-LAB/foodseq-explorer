@@ -498,14 +498,19 @@ pre { font-family: var(--mono); font-size: 0.82rem; line-height: 1.5; background
 .where-map svg { display: block; width: 100%; height: auto; }
 .where-map .land { fill: var(--panel-2); stroke: var(--line); stroke-width: 0.4; vector-effect: non-scaling-stroke; }
 .where-map .ctry { fill: var(--panel-2); stroke: var(--line); stroke-width: 0.4; vector-effect: non-scaling-stroke; transition: opacity 0.2s; outline: none; }
-.where-map .ctry.has { fill: var(--link); stroke: var(--bg); cursor: pointer; }
+.where-map .ctry.has { fill: var(--link); fill-opacity: 0.72; stroke: var(--bg); cursor: pointer; }
 .where-map .ctry.has:hover { stroke: var(--ink); stroke-width: 1.2; }
 .where-map .ctry.sel { stroke: var(--ink); stroke-width: 1.8; }
 .where-map .ctry:focus-visible { stroke: var(--ink); stroke-width: 2; }
 .where-map .ctry.dim { opacity: 0.3; }
 .where-foot { display: flex; justify-content: space-between; align-items: center; gap: 14px; flex-wrap: wrap; margin-top: 6px; }
 .where-legend { display: flex; align-items: center; gap: 8px; font-size: 0.78rem; color: var(--ink-3); }
-.where-legend i { display: block; width: 90px; height: 8px; border-radius: 2px; background: linear-gradient(90deg, color-mix(in srgb, var(--link) 20%, transparent), var(--link)); }
+.where-legend i { display: block; width: 14px; height: 10px; border-radius: 2px; background: color-mix(in srgb, var(--link) 72%, transparent); }
+.mapalso { margin: 10px 0 0; padding: 8px 12px; border-radius: 8px; border: 1px dashed var(--line-2); background: var(--panel); font-size: 0.88rem; color: var(--ink-2); }
+.mapalso b { color: var(--ink); font-weight: 600; }
+.mapnote { margin: 8px 0 0; font-size: 0.8rem; color: var(--ink-3); }
+.badge.preview { margin-right: 4px; border-radius: 999px; padding: 0 9px; background: var(--warn-bg); color: var(--warn-ink); border-color: var(--warn-line); }
+.wlhead { font-size: 0.76rem; color: var(--ink-3); padding: 0 6px 8px; }
 .where-list { min-width: 0; font-size: 0.9rem; background: var(--panel); border-radius: 16px; padding: 16px 18px; }
 .wsub { margin: 14px 0 4px; font-size: 0.76rem; color: var(--ink-3); text-transform: none; letter-spacing: 0; }
 .wsub:first-child { margin-top: 0; }
@@ -599,11 +604,12 @@ pre { font-family: var(--mono); font-size: 0.82rem; line-height: 1.5; background
 .home-search .btn.primary { position: absolute; right: 8px; top: 8px; height: 44px; padding: 0 22px; border-radius: 10px; font-size: 1rem; }
 .home-search .suggest { left: 0; right: 0; width: auto; max-width: none; text-align: left; border-radius: 12px; overflow: hidden; top: calc(100% + 6px); }
 .try { margin: 14px 0 0; font-size: 0.92rem; color: var(--ink-3); min-height: 1.4em; }
-.hero-map { flex: 1 1 440px; min-width: 0; display: block; aspect-ratio: 1000 / 433.9; }
+.hero-mapwrap { flex: 1 1 440px; min-width: 0; }
+.hero-map { display: block; aspect-ratio: 1000 / 433.9; }
 .hero-map:empty { visibility: hidden; }
 .hero-map svg { display: block; width: 100%; height: auto; }
 .hero-map .land { fill: var(--panel-2); }
-.hero-map .ctry { fill: var(--link); stroke: var(--bg); stroke-width: 0.35; vector-effect: non-scaling-stroke; }
+.hero-map .ctry { fill: var(--link); fill-opacity: 0.72; stroke: var(--bg); stroke-width: 0.35; vector-effect: non-scaling-stroke; }
 .paths { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; padding: 28px 0 64px; }
 .paths a { display: flex; gap: 16px; align-items: flex-start; padding: 22px 24px; border-radius: 16px; background: var(--panel); color: var(--ink); text-decoration: none; }
 .paths a:hover { background: var(--panel-2); }
@@ -638,7 +644,7 @@ html, body { overflow-x: clip; }
   .navmenu, .navgroup.open > .navmenu { display: block; position: static; min-width: 0; padding: 0; border: 0; box-shadow: none; background: none; }
   #nav .navmenu a { padding: 5px 0; }
   .hero { padding: 20px 0 8px; gap: 20px; }
-  .hero-text, .hero-map { flex-basis: 100%; }
+  .hero-text, .hero-mapwrap { flex-basis: 100%; }
   .hero .lead { margin-bottom: 22px; font-size: 1.05rem; }
   .home-search input { height: 54px; font-size: 1rem; padding: 0 104px 0 46px; }
   .hs-icon { left: 16px; top: 17px; }
