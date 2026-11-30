@@ -511,6 +511,7 @@ pre { font-family: var(--mono); font-size: 0.82rem; line-height: 1.5; background
 .mapnote { margin: 8px 0 0; font-size: 0.8rem; color: var(--ink-3); }
 .badge.preview { margin-right: 4px; border-radius: 999px; padding: 0 9px; background: var(--warn-bg); color: var(--warn-ink); border-color: var(--warn-line); }
 .wlhead { font-size: 0.76rem; color: var(--ink-3); padding: 0 6px 8px; }
+.badge.samesp { border-style: dashed; background: transparent; font-weight: 400; }
 .where-list { min-width: 0; font-size: 0.9rem; background: var(--panel); border-radius: 16px; padding: 16px 18px; }
 .wsub { margin: 14px 0 4px; font-size: 0.76rem; color: var(--ink-3); text-transform: none; letter-spacing: 0; }
 .wsub:first-child { margin-top: 0; }

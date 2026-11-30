@@ -341,7 +341,8 @@
       for (const n of names) {
         const at = n.t.indexOf(q);
         if (at < 0) continue;
-        hits.push({ n, score: (n.s.toLowerCase().startsWith(q) || n.c.toLowerCase().startsWith(q) ? 0 : at === 0 ? 1 : 2), at });
+        const c = n.c.toLowerCase().includes(q) ? n.c : [...n.all].find(x => x.toLowerCase().includes(q)) || n.c;
+        hits.push({ n: Object.assign({}, n, { c }), score: (n.s.toLowerCase().startsWith(q) || c.toLowerCase().startsWith(q) ? 0 : at === 0 ? 1 : 2), at });
       }
       hits.sort((a, b) => a.score - b.score || b.n.k - a.n.k || a.n.s.localeCompare(b.n.s));
       const top = hits.slice(0, 6).map(h => h.n);
@@ -378,10 +379,11 @@
       if (!form.isConnected) return;
       const byName = new Map();
       for (const r of data.records) {
-        const e = byName.get(r.s);
-        if (e) e.k++; else byName.set(r.s, { s: r.s, c: r.c || '', k: 1 });
+        let e = byName.get(r.s);
+        if (e) e.k++; else byName.set(r.s, e = { s: r.s, c: r.c || '', k: 1, all: new Set() });
+        if (r.c) e.all.add(r.c);
       }
-      names = [...byName.values()].map(n => Object.assign(n, { t: (n.s + ' | ' + n.c).toLowerCase() }));
+      names = [...byName.values()].map(n => Object.assign(n, { t: [n.s, ...n.all].join(' | ').toLowerCase() }));
       // The start-page map: every country with a record is shaded the same (shading by record count would mostly
       // show where research has been concentrated), drawn once the records have arrived.
       const has = new Set(data.records.flatMap(r => r.cc || []));
@@ -914,6 +916,7 @@
           <li>The map shows where studies have been done, not where foods are eaten most. Every country with a record is shaded the same; point at it to see how many records and sources it has. An unshaded country is understudied, not empty, and a food missing from a place may simply not have been recorded.</li>
           <li>Many records name no country: they are reported worldwide, at sea or for a wider region. The map cannot show them, so a note under it counts them.</li>
           <li>Some records come from books published between 1889 and 1936 and from museum specimen labels. For a specimen the place is where it was collected, and for the old books it can be the plant's range.</li>
+          <li>Foods have many local names. When your search is, or ends, a common name of a species (as "guava" ends "Brazilian guava"), the results also include that species' records under other names, marked "Same species".</li>
           <li>"Reference sequence" is for DNA researchers: whether the FoodSeq database holds a DNA sequence for that species.</li>
         </ul>
       </details>
@@ -1039,27 +1042,44 @@
       return n.s.includes(q) || n.c.includes(q) || n.e.includes(q) || n.g.includes(q) ||
              n.macro.includes(q) || n.country.includes(q) || n.a.includes(q) || n.p.includes(q);
     };
+    // Local names: when the search ends one of a species' common names ("guava", "Brazilian guava"), every record of
+    // that species is a result, including those listed under another name. It has to end the name, so that "wild" or
+    // the "rice" of "rice bean" does not pull in a whole species.
+    const nameParts = r => r._parts || (r._parts = normStr(r.c).split(/[,;\/()\[\]]| or /)
+      .map(x => x.replace(/[^\p{L}\p{M}\p{N}]+$/u, '')).filter(Boolean));
+    let namedFor = '', named = new Set();
+    const namedSpecies = q => {
+      if (q === namedFor) return named;
+      namedFor = q; named = new Set();
+      if (q.length >= 3) {
+        const ends = new RegExp('(?:^|[^\\p{L}\\p{M}\\p{N}])' + q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$', 'u');
+        for (const r of ALL_RECS) if (!named.has(r.s) && nameParts(r).some(p => ends.test(p))) named.add(r.s);
+      }
+      return named;
+    };
     const REGION_TERMS = [...macroOrder.map(m => 'macro:' + m), ...Object.keys(COUNTRIES).map(c => 'iso:' + c), 'scope:g', 'scope:m'];
     const regionPreds = REGION_TERMS.map(t => [t, geoPredicate(t)]);
 
-    // One pass over the records. `rows` pass every filter. `cnt` holds faceted counts for each dropdown:
+    // One pass over the records. `rows` pass every filter, direct matches first; `added` are those among them that are
+    // there only because they are the same species as a name match. `cnt` holds faceted counts for each dropdown:
     // how many records pass all the OTHER filters and have that option's value, so the numbers beside
     // the options describe the current selection, not the whole database.
     const compute = () => {
-      const q = normStr(st.q), gp = geoPredicate(st.g);
-      const regs = regionPreds;
+      const q = normStr(st.q), gp = geoPredicate(st.g), same = namedSpecies(q);
+      const regs = regionPreds, extra = [];
       // gs: sources per country; off: records with no country, by scope (the map cannot show them)
       const rows = [], cnt = { k: {}, m: {}, cor: 0, rf: {}, g: {}, gBase: 0, gs: {}, off: {} };
       const bump = (o, key) => { o[key] = (o[key] || 0) + 1; };
       for (const r of ALL_RECS) {
         const rk = refKind(r);
+        const direct = !q || matchQ(r, q);
         const ok = { k: !st.k || r.k === st.k, m: !st.m || r.m === st.m, cor: st.cor !== '1' || !!r.cor,
-                     rf: !st.rf || rk === st.rf, g: !gp || gp(r), q: !q || matchQ(r, q) };
+                     rf: !st.rf || rk === st.rf, g: !gp || gp(r), q: direct || same.has(r.s) };
         let fails = 0, failed = '';
         for (const key in ok) if (!ok[key]) { fails++; failed = key; }
         if (fails > 1) continue;
         const all = fails === 0;
-        if (all) rows.push(r);
+        if (all) (direct ? rows : extra).push(r);
         if (all || failed === 'k') bump(cnt.k, r.k);
         if (all || failed === 'm') bump(cnt.m, r.m);
         if ((all || failed === 'cor') && r.cor) cnt.cor++;
@@ -1071,9 +1091,8 @@
           else bump(cnt.off, r.sc === 'g' || r.sc === 'm' ? r.sc : 'other');
         }
       }
-      return { rows, cnt };
+      return { rows: rows.concat(extra), added: new Set(extra), cnt };
     };
-    const filterRecords = () => compute().rows;
 
     // Update everything that describes the data so it follows the current selection.
     const setCount = (sel, fn, allText) => {
@@ -1292,7 +1311,10 @@
       st.p = Math.min(st.p, pages - 1);
       const slice = activeFilterRows.slice(st.p * per, st.p * per + per);
 
-      $('#expActiveSummary').textContent = `Showing ${fmt(slice.length)} of ${fmt(activeFilterRows.length)} matching records (${fmt(META_G.total_records)} total in database)`;
+      const added = res.added;
+      $('#expActiveSummary').textContent = `Showing ${fmt(slice.length)} of ${fmt(activeFilterRows.length)} matching records (${fmt(META_G.total_records)} total in database).` +
+        (added.size ? ` ${fmt(added.size)} of them ${added.size === 1 ? 'is' : 'are'} listed under another name but ${added.size === 1 ? 'is' : 'are'} the same species as a name match; ${added.size === 1 ? 'it comes' : 'they come'} last, marked \u201cSame species\u201d.` : '');
+      const sameMark = r => added.has(r) ? '<span class="badge samesp" title="Listed under another name: the same species as a record whose name matches your search">Same species</span>' : '';
 
       if (st.view === 'grid') {
         if (!slice.length) {
@@ -1310,6 +1332,7 @@
                       <div>
                         <div class="food-card-title">${displayName}</div>
                         <div class="food-card-binomial"><a href="${refHas(r) ? turl(r.rn) : '#/search?q=' + enc(r.s)}" title="${refHas(r) ? 'Open the release taxon page' : 'Search the release'}"><i>${esc(r.s)}</i></a></div>
+                        ${sameMark(r)}
                       </div>
                       <span class="badge ${esc(r.k)}">${esc(r.k)}</span>
                     </div>
@@ -1360,7 +1383,7 @@
                     return `
                     <tr>
                       <td><a href="${refHas(r) ? turl(r.rn) : '#/search?q=' + enc(r.s)}"><i>${esc(r.s)}</i></a></td>
-                      <td>${esc(r.c || '–')}</td>
+                      <td>${esc(r.c || '–')} ${sameMark(r)}</td>
                       <td><span class="badge ${esc(r.k)}">${esc(r.k)}</span></td>
                       <td>${esc(r.e)}</td>
                       <td class="small muted">${esc(placeLabel(r))}</td>
@@ -1518,9 +1541,10 @@
 
     $('#edlFiltered').addEventListener('click', () => {
       const q = s => '"' + String(s || '').replace(/"/g, '""') + '"';
-      const head = ['scientific_name', 'common_name', 'category', 'edible_part', 'geographic_location', 'target_marker', 'accession', 'regions', 'paper_id', 'license', 'reference_match', 'multi_source_corroborated', 'place_corrected'];
-      const lines = filterRecords().map(r => [
-        q(r.s), q(r.c), q(r.k), q(r.e), q(r.g), q(r.m), q(r.a), q((r.cc || []).join('; ')), q(r.p), q(r.l), q(refHas(r) ? 'in release ' + D.meta.version : (r.rm === 'g' ? 'genus only' : 'none')), r.cor, r.rc ? 1 : 0
+      const head = ['scientific_name', 'common_name', 'category', 'edible_part', 'geographic_location', 'target_marker', 'accession', 'regions', 'paper_id', 'license', 'reference_match', 'multi_source_corroborated', 'place_corrected', 'added_as_same_species'];
+      const res = compute();
+      const lines = res.rows.map(r => [
+        q(r.s), q(r.c), q(r.k), q(r.e), q(r.g), q(r.m), q(r.a), q((r.cc || []).join('; ')), q(r.p), q(r.l), q(refHas(r) ? 'in release ' + D.meta.version : (r.rm === 'g' ? 'genus only' : 'none')), r.cor, r.rc ? 1 : 0, res.added.has(r) ? 1 : 0
       ].join(','));
       download(`foodseq_global_foods_filtered_${new Date().toISOString().slice(0, 10)}.csv`, head.join(',') + '\n' + lines.join('\n') + '\n', 'text/csv');
     });
