@@ -13,14 +13,14 @@ permissions:
 
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 
+# Build and deploy are separate jobs (GitHub's own Pages template). In one job, deploy-pages asked for the artifact within a
+# second of its upload and failed with "No artifacts named github-pages were found" on 4 of the first 6 runs that finished
+# (2026-11-30 to 2026-12-02); the artifact was there a moment later. Starting a new job gives it time to become visible.
 jobs:
-  deploy:
+  build:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
       - name: Assemble the public folder
@@ -31,5 +31,13 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - id: deployment
         uses: actions/deploy-pages@v4
