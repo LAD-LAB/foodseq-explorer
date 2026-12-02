@@ -533,6 +533,14 @@ pre { font-family: var(--mono); font-size: 0.82rem; line-height: 1.5; background
 .wchip b { font-weight: 500; color: var(--ink); margin-left: 4px; }
 .wchip:hover { background: var(--panel); }
 .wchip.on { background: var(--panel-2); border-color: var(--ink-3); color: var(--ink); }
+.spchips { margin: 0 0 12px; padding: 10px 12px; border: 1px solid var(--line-2); border-radius: 8px; background: var(--panel); }
+.spchips p { margin: 0 0 8px; font-size: 0.88rem; color: var(--ink-2); }
+.spchips .sps { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.spchip { font: inherit; font-size: 0.8rem; padding: 3px 10px; border: 1px solid var(--line-2); border-radius: 999px; background: var(--bg); color: var(--ink-2); cursor: pointer; }
+.spchip .sn { font-weight: 500; color: var(--ink); }
+.spchip b { font-weight: 500; color: var(--ink); margin-left: 2px; }
+.spchip:hover { background: var(--panel-2); }
+.spchip.on { background: var(--panel-2); border-color: var(--ink-3); color: var(--ink); }
 @media (max-width: 760px) {
   .where { grid-template-columns: 1fr; }
 }

@@ -903,6 +903,7 @@
       cor: params.get('cor') || '',
       rf: params.get('rf') || '',
       view: params.get('view') || 'grid',
+      sp: '',          // species chosen from the buttons under the map: '' = the exact name match, '*' = every species found
       p: 0,
       perGrid: 24,
       perTable: 50
@@ -916,7 +917,7 @@
           <li>The map shows where studies have been done, not where foods are eaten most. Every country with a record is shaded the same; point at it to see how many records and sources it has. An unshaded country is understudied, not empty, and a food missing from a place may simply not have been recorded.</li>
           <li>Many records name no country: they are reported worldwide, at sea or for a wider region. The map cannot show them, so a note under it counts them.</li>
           <li>Some records come from books published between 1889 and 1936 and from museum specimen labels. For a specimen the place is where it was collected, and for the old books it can be the plant's range.</li>
-          <li>Foods have many local names. When your search is, or ends, a common name of a species (as "guava" ends "Brazilian guava"), the results also include that species' records under other names, marked "Same species".</li>
+          <li>Foods have many local names. When your search is exactly a common name of a species (such as "guava" or "rice"), the results show that species, including its records under other names, marked "Same species". Other species the search also finds (pineapple for "apple") appear as buttons above the results, and you can choose one or show them all.</li>
           <li>"Reference sequence" is for DNA researchers: whether the FoodSeq database holds a DNA sequence for that species.</li>
         </ul>
       </details>
@@ -1002,6 +1003,7 @@
         </p>
       </div>
 
+      <div class="spchips" id="spChips" hidden></div>
       <div id="expActiveSummary" class="small muted" style="margin-bottom:12px;"></div>
       <div id="expResults"></div>
       <div class="pager" id="expPager"></div>
@@ -1042,42 +1044,44 @@
       return n.s.includes(q) || n.c.includes(q) || n.e.includes(q) || n.g.includes(q) ||
              n.macro.includes(q) || n.country.includes(q) || n.a.includes(q) || n.p.includes(q);
     };
-    // Local names: when the search ends one of a species' common names ("guava", "Brazilian guava"), every record of
-    // that species is a result, including those listed under another name. It has to end the name, so that "wild" or
-    // the "rice" of "rice bean" does not pull in a whole species.
+    // Local names: when the search is exactly one of a species' common names ("guava", "rice"), every record of that
+    // species is a result, including those listed under another name, and the results default to those species. A name that
+    // only contains or ends the search ("custard apple" for "apple") does not count: those species are offered as buttons.
     const nameParts = r => r._parts || (r._parts = normStr(r.c).split(/[,;\/()\[\]]| or /)
       .map(x => x.replace(/[^\p{L}\p{M}\p{N}]+$/u, '')).filter(Boolean));
     let namedFor = '', named = new Set();
     const namedSpecies = q => {
       if (q === namedFor) return named;
       namedFor = q; named = new Set();
-      if (q.length >= 3) {
-        const ends = new RegExp('(?:^|[^\\p{L}\\p{M}\\p{N}])' + q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$', 'u');
-        for (const r of ALL_RECS) if (!named.has(r.s) && nameParts(r).some(p => ends.test(p))) named.add(r.s);
-      }
+      if (q.length >= 3) for (const r of ALL_RECS) if (!named.has(r.s) && nameParts(r).includes(q)) named.add(r.s);
       return named;
     };
     const REGION_TERMS = [...macroOrder.map(m => 'macro:' + m), ...Object.keys(COUNTRIES).map(c => 'iso:' + c), 'scope:g', 'scope:m'];
     const regionPreds = REGION_TERMS.map(t => [t, geoPredicate(t)]);
 
-    // One pass over the records. `rows` pass every filter, direct matches first; `added` are those among them that are
-    // there only because they are the same species as a name match. `cnt` holds faceted counts for each dropdown:
-    // how many records pass all the OTHER filters and have that option's value, so the numbers beside
-    // the options describe the current selection, not the whole database.
-    const compute = () => {
-      const q = normStr(st.q), gp = geoPredicate(st.g), same = namedSpecies(q);
-      const regs = regionPreds, extra = [];
+    // One pass over the records. A record is a result when it matches the search, or is the same species as a record whose
+    // name IS the search (`exact`). When there is such a species the results default to it (`focus`); choosing a species
+    // button (st.sp) shows that one alone and '*' shows everything. `rows` pass every filter, direct matches first; `added`
+    // are those among them that are there only because of their species. `sp` counts the species the search finds. `cnt`
+    // holds faceted counts for each dropdown: how many records pass all the OTHER filters and have that option's value,
+    // so the numbers beside the options describe the current selection, not the whole database.
+    const compute = noDefault => {
+      const q = normStr(st.q), gp = geoPredicate(st.g), exact = namedSpecies(q);
+      const focus = st.sp === '*' ? null : st.sp ? new Set([st.sp]) : (!noDefault && exact.size ? exact : null);
+      const regs = regionPreds, extra = [], sp = {};
       // gs: sources per country; off: records with no country, by scope (the map cannot show them)
       const rows = [], cnt = { k: {}, m: {}, cor: 0, rf: {}, g: {}, gBase: 0, gs: {}, off: {} };
       const bump = (o, key) => { o[key] = (o[key] || 0) + 1; };
       for (const r of ALL_RECS) {
         const rk = refKind(r);
         const direct = !q || matchQ(r, q);
+        const inQ = direct || exact.has(r.s);
         const ok = { k: !st.k || r.k === st.k, m: !st.m || r.m === st.m, cor: st.cor !== '1' || !!r.cor,
-                     rf: !st.rf || rk === st.rf, g: !gp || gp(r), q: direct || same.has(r.s) };
+                     rf: !st.rf || rk === st.rf, g: !gp || gp(r), q: focus ? focus.has(r.s) : inQ };
         let fails = 0, failed = '';
         for (const key in ok) if (!ok[key]) { fails++; failed = key; }
         if (fails > 1) continue;
+        if ((fails === 0 || failed === 'q') && (inQ || (focus && focus.has(r.s)))) sp[r.s] = (sp[r.s] || 0) + 1;
         const all = fails === 0;
         if (all) (direct ? rows : extra).push(r);
         if (all || failed === 'k') bump(cnt.k, r.k);
@@ -1091,7 +1095,10 @@
           else bump(cnt.off, r.sc === 'g' || r.sc === 'm' ? r.sc : 'other');
         }
       }
-      return { rows: rows.concat(extra), added: new Set(extra), cnt };
+      // The default focus can leave nothing (no record of that species in the chosen place): then show every match.
+      if (focus && !st.sp && !rows.length && !extra.length) return compute(true);
+      const mode = st.sp === '*' ? 'all' : st.sp ? 'chosen' : focus ? 'default' : 'none';
+      return { rows: rows.concat(extra), added: new Set(extra), cnt, sp, exact, mode, hasQ: q.length >= 3 };
     };
 
     // Update everything that describes the data so it follows the current selection.
@@ -1302,10 +1309,53 @@
     $('#modalCloseBtn').addEventListener('click', closeModal);
     $('#expModal').addEventListener('click', e => { if (e.target === $('#expModal')) closeModal(); });
 
+    // The species a search finds, as buttons under the map: the exact name match by default, and any species can be chosen.
+    let bestNames = null;
+    const commonName = s => {                                // the species' most often recorded first common name
+      if (!bestNames) {
+        const tally = new Map();
+        for (const r of ALL_RECS) {
+          const first = (r.c || '').split(/[,;\/(\[]| or /)[0].trim();
+          if (!first) continue;
+          if (!tally.has(r.s)) tally.set(r.s, new Map());
+          const t = tally.get(r.s), k = first.toLowerCase();
+          if (!t.has(k)) t.set(k, { n: 0, text: first });
+          t.get(k).n++;
+        }
+        bestNames = new Map();
+        tally.forEach((t, sp) => bestNames.set(sp, [...t.values()].sort((a, b) => b.n - a.n)[0].text));
+      }
+      const n = bestNames.get(s) || '';
+      return n.charAt(0).toUpperCase() + n.slice(1);
+    };
+    const drawSpecies = res => {
+      const box = $('#spChips');
+      const isOn = s => res.mode === 'chosen' ? s === st.sp : res.mode === 'default' && res.exact.has(s);
+      // the species being shown come first, then the others by number of records
+      const list = Object.entries(res.sp).sort((a, b) => (isOn(b[0]) - isOn(a[0])) || b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
+      if (!res.hasQ || res.mode === 'none' && list.length < 2 || res.mode === 'default' && list.length < 2 || res.mode === 'all' && list.length < 2) {
+        box.hidden = true; box.innerHTML = ''; return;
+      }
+      const total = list.length, q = esc(st.q.trim());
+      const btn = (v, html, on) => `<button type="button" class="spchip${on ? ' on' : ''}" data-sp="${esc(v)}" aria-pressed="${on ? 'true' : 'false'}">${html}</button>`;
+      const acts = [];
+      if (res.mode === 'default') acts.push(btn('*', `All ${fmt(total)} species`, false));
+      else if (res.mode === 'chosen') { acts.push(btn(res.exact.size ? '*' : '', `All ${fmt(total)} species`, false)); if (res.exact.size) acts.push(btn('', 'Name match only', false)); }
+      else if (res.mode === 'all') acts.push(btn('', 'Name match only', false));
+      const lead = res.mode === 'default' ? `Showing the species whose common name is \u201c${q}\u201d. Other species this search finds:`
+        : res.mode === 'chosen' ? 'Showing one species. Others this search finds:'
+        : res.mode === 'all' ? `Showing all ${fmt(total)} species this search finds.`
+        : `This search finds ${fmt(total)} species. Choose one to narrow the results:`;
+      const chips = list.slice(0, 12).map(([s, n]) => { const c = commonName(s); return btn(s, `${c ? `<span class="sn">${esc(c)}</span> ` : ''}<i>${esc(s)}</i> <b>${fmt(n)}</b>`, isOn(s)); });
+      box.hidden = false;
+      box.innerHTML = `<p>${lead}</p><div class="sps">${acts.join('')}${chips.join('')}${total > 12 ? `<span class="small muted">+${fmt(total - 12)} more species</span>` : ''}</div>`;
+    };
+
     const draw = () => {
       const res = compute();
       activeFilterRows = res.rows;
       updateFacets(res);
+      drawSpecies(res);
       const per = st.view === 'grid' ? st.perGrid : st.perTable;
       const pages = Math.max(1, Math.ceil(activeFilterRows.length / per));
       st.p = Math.min(st.p, pages - 1);
@@ -1313,7 +1363,7 @@
 
       const added = res.added;
       $('#expActiveSummary').textContent = `Showing ${fmt(slice.length)} of ${fmt(activeFilterRows.length)} matching records (${fmt(META_G.total_records)} total in database).` +
-        (added.size ? ` ${fmt(added.size)} of them ${added.size === 1 ? 'is' : 'are'} listed under another name but ${added.size === 1 ? 'is' : 'are'} the same species as a name match; ${added.size === 1 ? 'it comes' : 'they come'} last, marked \u201cSame species\u201d.` : '');
+        (added.size ? ` ${fmt(added.size)} of them ${added.size === 1 ? 'is' : 'are'} listed under another name but ${added.size === 1 ? 'is' : 'are'} the same species as a record that matches your search; ${added.size === 1 ? 'it comes' : 'they come'} last, marked \u201cSame species\u201d.` : '');
       const sameMark = r => added.has(r) ? '<span class="badge samesp" title="Listed under another name: the same species as a record whose name matches your search">Same species</span>' : '';
 
       if (st.view === 'grid') {
@@ -1425,7 +1475,14 @@
       }
     });
 
-    $('#eq').addEventListener('input', e => { st.q = e.target.value; st.p = 0; draw(); });
+    $('#eq').addEventListener('input', e => { st.q = e.target.value; st.sp = ''; st.p = 0; draw(); });
+    $('#spChips').addEventListener('click', e => {
+      const b = e.target.closest('[data-sp]');
+      if (!b) return;
+      st.sp = b.dataset.sp && b.dataset.sp === st.sp ? '' : b.dataset.sp;     // choosing the chosen species again clears it
+      st.p = 0;
+      draw();
+    });
     $('#ek').addEventListener('change', e => { st.k = e.target.value; st.p = 0; draw(); });
     $('#ekPills').addEventListener('click', e => {
       const b = e.target.closest('button[data-k]');
